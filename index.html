@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Expense Tracker | My Finance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">₹</span><span>pocket<span class="brand-light">wise</span></span></div>
+    <div class="side-label">WORKSPACE</div>
+    <a class="nav-item active" href="{{ url_for('dashboard') }}"><span>▦</span> Overview</a>
+    <a class="nav-item" href="#transactions"><span>↔</span> Transactions</a>
+    <a class="nav-item" href="#insights"><span>◔</span> Spending insights</a>
+    <div class="sidebar-bottom">
+      <div class="tip-card"><div class="tip-icon">✦</div><strong>Small steps add up.</strong><p>Track your spending regularly to build healthier money habits.</p></div>
+      <div class="profile"><div class="avatar">D</div><div><strong>My Wallet</strong><small>Personal account</small></div><span class="dots">•••</span></div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <header class="topbar">
+      <div><div class="eyebrow">YOUR FINANCES</div><h1>Good day! <span class="wave">✦</span></h1><p class="muted">Here’s your financial overview.</p></div>
+      <div class="top-actions"><a class="btn btn-quiet" href="{{ url_for('export_csv') }}">↓ <span>Export CSV</span></a><button class="btn btn-primary" onclick="openModal()">＋ Add transaction</button></div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="flash-wrap">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    <section class="month-row">
+      <div><h2>Overview</h2><p class="muted">Your money at a glance</p></div>
+      <form method="get" class="month-picker"><label for="month">MONTH</label><input id="month" type="month" name="month" value="{{ selected_month }}" onchange="this.form.submit()"></form>
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat-card balance-card"><div class="stat-top"><span>Total balance</span><span class="stat-icon">◈</span></div><div class="stat-value">{{ balance|inr }}</div><div class="stat-foot"><span class="positive-dot"></span> Income minus expenses this month</div><div class="balance-decoration">₹</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Total income</span><span class="stat-icon income-icon">↗</span></div><div class="stat-value">{{ income|inr }}</div><div class="stat-foot muted">Money received this month</div></article>
+      <article class="stat-card"><div class="stat-top"><span>Total expenses</span><span class="stat-icon expense-icon">↘</span></div><div class="stat-value">{{ expense|inr }}</div><div class="stat-foot muted">Money spent this month</div></article>
+    </section>
+
+    <section class="content-grid" id="insights">
+      <article class="panel chart-panel"><div class="panel-heading"><div><h3>Spending by category</h3><p class="muted">Where your money goes</p></div><span class="mini-badge">THIS MONTH</span></div>
+        {% if category_labels %}<div class="chart-wrap"><canvas id="categoryChart"></canvas></div><div class="legend-list" id="chartLegend"></div>
+        {% else %}<div class="empty-chart"><div class="empty-icon">◔</div><strong>No spending data yet</strong><p>Add an expense to see your category breakdown.</p></div>{% endif %}
+      </article>
+      <article class="panel quick-panel"><div class="panel-heading"><div><h3>Quick add</h3><p class="muted">Record something in seconds</p></div><span class="quick-plus">＋</span></div>
+        <div class="quick-options"><button onclick="openModal('expense')"><span class="quick-symbol expense-symbol">↘</span><span><strong>Add expense</strong><small>Record money spent</small></span><b>＋</b></button><button onclick="openModal('income')"><span class="quick-symbol income-symbol">↗</span><span><strong>Add income</strong><small>Record money received</small></span><b>＋</b></button></div>
+        <div class="quick-note"><span>✦</span><p>Tip: Add transactions as they happen to keep your records accurate.</p></div>
+      </article>
+    </section>
+
+    <section class="panel transactions-panel" id="transactions">
+      <div class="panel-heading transaction-heading"><div><h3>Transactions</h3><p class="muted">All activity for {{ selected_month }}</p></div><span class="count-pill">{{ transactions|length }} records</span></div>
+      <form method="get" class="filters"><input type="hidden" name="month" value="{{ selected_month }}"><div class="search-box"><span>⌕</span><input name="search" value="{{ search }}" placeholder="Search transactions..."></div>
+        <select name="kind" aria-label="Type"><option value="">All types</option><option value="income" {% if selected_kind=='income' %}selected{% endif %}>Income</option><option value="expense" {% if selected_kind=='expense' %}selected{% endif %}>Expense</option></select>
+        <select name="category" aria-label="Category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c }}" {% if selected_category==c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select><button class="filter-btn">Filter</button>
+      </form>
+      <div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th class="align-right">AMOUNT</th><th></th></tr></thead><tbody>
+      {% for t in transactions %}<tr><td><div class="transaction-name"><span class="category-icon">{{ '↗' if t.kind=='income' else '◇' }}</span><div><strong>{{ t.title }}</strong>{% if t.note %}<small>{{ t.note }}</small>{% endif %}</div></div></td><td><span class="category-pill">{{ t.category }}</span></td><td class="date-cell">{{ t.tx_date }}</td><td><span class="type-label {{ t.kind }}">{{ t.kind|capitalize }}</span></td><td class="amount-cell {{ t.kind }}">{{ '+' if t.kind=='income' else '−' }}{{ t.amount|inr }}</td><td><div class="row-actions"><button title="Edit" onclick='editTransaction({{ t|tojson }})'>✎</button><form method="post" action="{{ url_for('delete_transaction', transaction_id=t.id) }}" onsubmit="return confirm('Delete this transaction?')"><button title="Delete">×</button></form></div></td></tr>
+      {% else %}<tr><td colspan="6"><div class="empty-table"><strong>No transactions found</strong><p>Try another filter or add your first transaction.</p><button class="btn btn-primary" onclick="openModal()">＋ Add transaction</button></div></td></tr>{% endfor %}
+      {% endfor %}</tbody></table></div>
+    </section>
+    <footer>Made for mindful money management <span>·</span> Pocketwise Expense Tracker</footer>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="transactionModal" onclick="backdropClose(event)">
+  <div class="modal">
+    <div class="modal-head"><div><div class="eyebrow">TRANSACTION DETAILS</div><h2 id="modalTitle">Add transaction</h2></div><button class="close-btn" onclick="closeModal()">×</button></div>
+    <form id="transactionForm" method="post" action="{{ url_for('add_transaction') }}">
+      <div class="type-toggle"><button type="button" id="expenseTab" class="selected expense-tab" onclick="setKind('expense')">↘ Expense</button><button type="button" id="incomeTab" onclick="setKind('income')">↗ Income</button></div>
+      <input type="hidden" name="kind" id="kindInput" value="expense">
+      <label>Title<input name="title" required maxlength="80" placeholder="e.g. Grocery shopping"></label>
+      <label>Amount (₹)<input name="amount" required type="number" min="0.01" step="0.01" placeholder="0.00"></label>
+      <div class="form-two"><label>Category<select name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label><label>Date<input name="tx_date" type="date" value="{{ today }}" required></label></div>
+      <label>Note <span class="optional">(optional)</span><textarea name="note" rows="2" placeholder="Add a short note..."></textarea></label>
+      <div class="modal-actions"><button type="button" class="btn btn-quiet" onclick="closeModal()">Cancel</button><button type="submit" class="btn btn-primary" id="saveButton">Save transaction</button></div>
+    </form>
+  </div>
+</div>
+<script>
+const categoryLabels = {{ category_labels|tojson }};
+const categoryValues = {{ category_values|tojson }};
+if (categoryLabels.length) {
+  const colors = ['#8170e8','#f0a35c','#55b89a','#e47b91','#69a6d9','#b58bd7','#d6bd68','#6bbbc2'];
+  const ctx = document.getElementById('categoryChart');
+  const chart = new Chart(ctx, {type:'doughnut', data:{labels:categoryLabels,datasets:[{data:categoryValues,backgroundColor:colors,borderWidth:0,hoverOffset:5}]}, options:{responsive:true,maintainAspectRatio:false,cutout:'72%',plugins:{legend:{display:false},tooltip:{callbacks:{label:(c)=>' ₹'+Number(c.raw).toLocaleString('en-IN')}}}}});
+  document.getElementById('chartLegend').innerHTML = categoryLabels.map((label,i)=>`<div class="legend-item"><span><i style="background:${colors[i%colors.length]}"></i>${label}</span><strong>₹${Number(categoryValues[i]).toLocaleString('en-IN')}</strong></div>`).join('');
+}
+const modal = document.getElementById('transactionModal');
+function openModal(kind='expense') {
+  document.getElementById('transactionForm').reset();
+  document.getElementById('transactionForm').action = "{{ url_for('add_transaction') }}";
+  document.getElementById('modalTitle').textContent = 'Add transaction';
+  document.getElementById('saveButton').textContent = 'Save transaction';
+  document.getElementById('kindInput').value = 'expense';
+  setKind(kind);
+  modal.classList.add('show');
+}
+function closeModal(){modal.classList.remove('show')}
+function backdropClose(e){if(e.target===modal)closeModal()}
+function setKind(kind){
+  document.getElementById('kindInput').value=kind;
+  document.getElementById('expenseTab').classList.toggle('selected',kind==='expense');
+  document.getElementById('incomeTab').classList.toggle('selected',kind==='income');
+}
+function editTransaction(t){
+  openModal(t.kind);
+  document.getElementById('modalTitle').textContent='Edit transaction';
+  document.getElementById('saveButton').textContent='Update transaction';
+  document.getElementById('transactionForm').action='/edit/'+t.id;
+  const f=document.getElementById('transactionForm');
+  f.elements.title.value=t.title; f.elements.amount.value=t.amount;
+  f.elements.category.value=t.category; f.elements.tx_date.value=t.tx_date;
+  f.elements.note.value=t.note||'';
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+</script>
+</body></html>
